@@ -1,6 +1,6 @@
 {
   "package": "gemini_flashcards_addon",
   "name": "Gemini Flashcards",
-  "human_version": "0.1.5",
+  "human_version": "0.1.8",
   "min_point_version": 250600
 }

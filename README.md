@@ -10,7 +10,7 @@
 
 *An independent Anki add-on for turning Gemini conversations into editable flashcards.*
 
-[About](#-about) • [Features](#-features) • [Installation](#-installation-and-setup) • [Usage](#-usage) • [Technology](#-technology-stack)
+[About](#-about) • [Features](#-features) • [Installation](#-installation-and-setup) • [Usage](#-usage) • [Versions](#-version-history)
 
 </div>
 
@@ -31,6 +31,9 @@ The add-on uses the API key supplied by the local user. Keys are never committed
 - 📚 Direct insertion into the selected Anki deck and note type
 - 🧹 Preview-only clear action that never removes cards from a collection
 - 🔁 Automatic retry and fallback to a lightweight Gemini model during temporary capacity issues
+- 🗨️ Clear the conversation and start a fresh Gemini context
+- ✅ Automatically extract cards and choose which ones to insert with checkboxes
+- ↕️ Resize or maximize the window and adjust the conversation and card preview areas
 
 ## 🚀 Installation and Setup
 
@@ -38,6 +41,15 @@ The add-on uses the API key supplied by the local user. Keys are never committed
 
 - [Anki](https://apps.ankiweb.net/) with add-on support
 - A Gemini API key from [Google AI Studio](https://aistudio.google.com/app/apikey)
+
+### 📥 Install in Anki
+
+1. Download `GeminiFlashcards-0.1.8.ankiaddon` from the [latest release](https://github.com/jguerradasilva/AIAnkiCardCreator/releases/latest).
+2. In Anki, open **Tools → Add-ons → Install from file** and select the downloaded file.
+3. Restart Anki, then open **Tools → Gemini Flashcards**.
+4. Choose **Configurar chave**, enter your Gemini API key and model, and optionally add permanent instructions.
+
+The add-on interface is currently in Portuguese. The key is stored in Anki's local add-on configuration as plain text; keep that configuration private. Requests are sent to Google and may incur charges according to your API project's plan.
 
 ### ⚙️ Development Installation
 
@@ -47,11 +59,11 @@ The add-on uses the API key supplied by the local user. Keys are never committed
    git clone https://github.com/jguerradasilva/AIAnkiCardCreator.git
    ```
 
-2. Copy the repository folder to the `addons21` directory of your Anki profile and rename it to `gemini_flashcards_addon`.
+2. In Anki, open **Tools → Add-ons → View Files**, then copy the repository folder into the folder that opens and rename it to `gemini_flashcards_addon`. Do not copy the `.git` directory or private configuration into a distributable package.
 
 3. Restart Anki and open **Tools → Gemini Flashcards**.
 
-4. Select **Configure API key**, paste your Gemini API key, choose a model, and optionally add permanent instructions.
+4. Select **Configurar chave**, paste your Gemini API key, choose a model, and optionally add permanent instructions.
 
 > ⚠️ The API key is stored only in the local Anki profile configuration. Never commit it or share the local configuration file.
 
@@ -60,10 +72,28 @@ The add-on uses the API key supplied by the local user. Keys are never committed
 1. Choose a deck, a note type with at least two fields, and the number of cards.
 2. Describe the subject or paste your study content.
 3. Send the request to Gemini.
-4. Select **Extract cards from response** and review the editable table.
-5. Insert the selected cards into Anki.
+4. Review the cards automatically added to the editable table. All new cards are checked by default; uncheck any you do not want to insert.
+5. Select **Inserir cartões selecionados** to add the checked cards to Anki.
+
+Use **Limpar conversa** to start a fresh conversation, or **Limpar cartões gerados** to clear the preview. Drag the divider between the conversation and the preview to adjust their sizes.
 
 The first note field receives the card front, the second receives the back, and generated tags are applied to the note.
+
+## 📝 Version History
+
+| Version | Improvements |
+|---|---|
+| 0.1.8 | Added a checked-by-default selection box for each card; only checked cards are inserted. |
+| 0.1.7 | Added minimize and maximize controls and a draggable divider between conversation and card preview. |
+| 0.1.6 | Added conversation clearing and automatic extraction of cards from Gemini responses. |
+| 0.1.5 | Added a button to clear the card preview. |
+| 0.1.4 | Added a card-count selector and a warning when the returned count differs. |
+| 0.1.3 | Added automatic fallback to a lighter Gemini model after repeated 503 errors. |
+| 0.1.2 | Added persistent user instructions for the Gemini conversation. |
+| 0.1.1 | Added retry with backoff for temporary Gemini 503 errors. |
+| 0.1.0 | Initial add-on: Gemini chat, editable card preview, and Anki note insertion. |
+
+Earlier version numbers describe development packages and may not be available as GitHub releases.
 
 ## 📁 Project Structure
 
@@ -116,6 +146,6 @@ No license has been specified yet. All rights are reserved unless the repository
 
 ### ⭐ If this project was useful, consider giving it a star!
 
-**Version:** 0.1.x | **Last Update:** December 2026
+**Version:** 0.1.8 | **Last Update:** December 2026
 
 </div>

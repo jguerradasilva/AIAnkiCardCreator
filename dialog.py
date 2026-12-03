@@ -19,9 +19,11 @@ from aqt.qt import (
     QLineEdit,
     QPushButton,
     QSpinBox,
+    QSplitter,
     QTableWidget,
     QTableWidgetItem,
     QTextEdit,
+    Qt,
     QVBoxLayout,
     QWidget,
 )
@@ -102,9 +104,15 @@ class GeminiFlashcardsDialog(QDialog):
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self.setWindowTitle("Gemini Flashcards")
+        self.setWindowFlags(
+            self.windowFlags()
+            | Qt.WindowType.WindowMinimizeButtonHint
+            | Qt.WindowType.WindowMaximizeButtonHint
+        )
         self.resize(900, 680)
         self.previous_interaction_id: str | None = None
         self.active_model: str | None = None
+        self.conversation_generation = 0
 
         layout = QVBoxLayout(self)
         controls = QHBoxLayout()
@@ -124,36 +132,53 @@ class GeminiFlashcardsDialog(QDialog):
         controls.addWidget(settings)
         layout.addLayout(controls)
 
-        layout.addWidget(QLabel("Conversa"))
+        splitter = QSplitter(Qt.Orientation.Vertical)
+        conversation_panel = QWidget()
+        conversation_layout = QVBoxLayout(conversation_panel)
+        conversation_layout.setContentsMargins(0, 0, 0, 0)
+        conversation_layout.addWidget(QLabel("Conversa"))
         self.chat = QTextEdit()
         self.chat.setReadOnly(True)
-        layout.addWidget(self.chat, 2)
+        conversation_layout.addWidget(self.chat, 2)
         self.prompt = QTextEdit()
         self.prompt.setPlaceholderText("Ex.: Sobre fotossíntese, com perguntas objetivas.")
         self.prompt.setFixedHeight(90)
-        layout.addWidget(self.prompt)
+        conversation_layout.addWidget(self.prompt)
         send = QPushButton("Enviar ao Gemini")
         send.clicked.connect(self.send_prompt)
-        layout.addWidget(send)
+        chat_actions = QHBoxLayout()
+        chat_actions.addWidget(send)
+        clear_chat = QPushButton("Limpar conversa")
+        clear_chat.clicked.connect(self.clear_conversation)
+        chat_actions.addWidget(clear_chat)
+        conversation_layout.addLayout(chat_actions)
         self.send_button = send
 
-        layout.addWidget(QLabel("Cartões gerados — revise antes de inserir"))
-        self.cards = QTableWidget(0, 3)
-        self.cards.setHorizontalHeaderLabels(["Frente", "Verso", "Tags (separadas por espaço)"])
+        cards_panel = QWidget()
+        cards_layout = QVBoxLayout(cards_panel)
+        cards_layout.setContentsMargins(0, 0, 0, 0)
+        cards_layout.addWidget(QLabel("Cartões gerados — revise antes de inserir"))
+        self.cards = QTableWidget(0, 4)
+        self.cards.setHorizontalHeaderLabels(["Selecionar", "Frente", "Verso", "Tags (separadas por espaço)"])
         self.cards.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.cards.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.cards.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        layout.addWidget(self.cards, 2)
+        cards_layout.addWidget(self.cards, 2)
         actions = QHBoxLayout()
-        parse = QPushButton("Extrair cartões da resposta")
-        parse.clicked.connect(self.extract_cards)
         clear = QPushButton("Limpar cartões gerados")
         clear.clicked.connect(self.clear_cards)
         insert = QPushButton("Inserir cartões selecionados")
         insert.clicked.connect(self.insert_cards)
-        actions.addWidget(parse)
         actions.addWidget(clear)
         actions.addWidget(insert)
-        layout.addLayout(actions)
+        cards_layout.addLayout(actions)
+        splitter.addWidget(conversation_panel)
+        splitter.addWidget(cards_panel)
+        splitter.setChildrenCollapsible(False)
+        splitter.setStretchFactor(0, 2)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([400, 200])
+        layout.addWidget(splitter, 1)
         self.reload_choices()
 
     def reload_choices(self) -> None:
@@ -171,6 +196,13 @@ class GeminiFlashcardsDialog(QDialog):
 
     def append_chat(self, speaker: str, text: str) -> None:
         self.chat.append(f"<p><b>{escape(speaker)}:</b><br>{escape(text)}</p>")
+
+    def clear_conversation(self) -> None:
+        self.conversation_generation += 1
+        self.previous_interaction_id = None
+        self.active_model = None
+        self.chat.clear()
+        self.prompt.clear()
 
     def send_prompt(self) -> None:
         prompt = self.prompt.toPlainText().strip()
@@ -197,22 +229,28 @@ class GeminiFlashcardsDialog(QDialog):
             "Não gere menos nem mais cartões."
         )
         model = self.active_model or config.get("model", "gemini-3.8-flash")
+        interaction_id = self.previous_interaction_id
+        generation = self.conversation_generation
         mw.taskman.with_progress(
             lambda: create_interaction(
                 api_key=config["api_key"],
                 model=model,
                 prompt=full_prompt,
-                previous_interaction_id=self.previous_interaction_id,
+                previous_interaction_id=interaction_id,
             ),
-            self.on_gemini_done,
+            lambda future: self.on_gemini_done(future, generation, requested_count),
             parent=self,
             label="Consultando o Gemini…",
             immediate=True,
             uses_collection=False,
         )
 
-    def on_gemini_done(self, future: Future[GeminiReply]) -> None:
+    def on_gemini_done(
+        self, future: Future[GeminiReply], generation: int, requested_count: int
+    ) -> None:
         self.send_button.setEnabled(True)
+        if generation != self.conversation_generation:
+            return
         try:
             reply = future.result()
         except GeminiError as exc:
@@ -227,32 +265,45 @@ class GeminiFlashcardsDialog(QDialog):
         if reply.model != previous_model:
             self.append_chat("Sistema", f"O modelo {previous_model} estava cheio; resposta gerada por {reply.model}.")
         self.append_chat("Gemini", reply.text)
+        self.extract_cards(reply.text, requested_count)
 
-    def extract_cards(self) -> None:
-        raw = self.chat.toPlainText()
-        start = raw.rfind('{"cards"')
-        if start < 0:
-            showWarning("Nenhum bloco de cartões JSON foi encontrado na última resposta.", parent=self)
+    def extract_cards(self, raw: str, expected: int) -> None:
+        cards = None
+        decoder = json.JSONDecoder()
+        for index, char in enumerate(raw):
+            if char != "{":
+                continue
+            try:
+                payload, _ = decoder.raw_decode(raw[index:])
+            except json.JSONDecodeError:
+                continue
+            if isinstance(payload, dict) and isinstance(payload.get("cards"), list):
+                cards = payload["cards"]
+                break
+        if cards is None:
+            showWarning("Não foi possível identificar cartões válidos na resposta do Gemini. Peça para gerar novamente.", parent=self)
             return
-        try:
-            payload = json.JSONDecoder().raw_decode(raw[start:])[0]
-            cards = payload["cards"]
-        except (json.JSONDecodeError, KeyError, TypeError) as exc:
-            showWarning(f"Não foi possível ler os cartões gerados: {exc}", parent=self)
-            return
-        self.cards.setRowCount(0)
+        valid_cards = []
         for card in cards:
+            if not isinstance(card, dict):
+                continue
             front, back = str(card.get("front", "")).strip(), str(card.get("back", "")).strip()
             if not front or not back:
                 continue
+            tags = card.get("tags", [])
+            if not isinstance(tags, list):
+                tags = []
+            valid_cards.append((front, back, " ".join(str(tag) for tag in tags)))
+        for front, back, tags in valid_cards:
             row = self.cards.rowCount()
             self.cards.insertRow(row)
-            tags = " ".join(str(tag) for tag in card.get("tags", []))
-            for column, value in enumerate((front, back, tags)):
+            checkbox = QTableWidgetItem()
+            checkbox.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+            checkbox.setCheckState(Qt.CheckState.Checked)
+            self.cards.setItem(row, 0, checkbox)
+            for column, value in enumerate((front, back, tags), start=1):
                 self.cards.setItem(row, column, QTableWidgetItem(value))
-        self.cards.selectAll()
-        expected = self.card_count.value()
-        actual = self.cards.rowCount()
+        actual = len(valid_cards)
         if actual != expected:
             showWarning(
                 f"O Gemini retornou {actual} cartão(ões), mas foram solicitados {expected}. "
@@ -265,7 +316,10 @@ class GeminiFlashcardsDialog(QDialog):
         self.cards.setRowCount(0)
 
     def insert_cards(self) -> None:
-        selected = sorted({index.row() for index in self.cards.selectedIndexes()})
+        selected = [
+            row for row in range(self.cards.rowCount())
+            if self.cards.item(row, 0).checkState() == Qt.CheckState.Checked
+        ]
         if not selected:
             showWarning("Selecione ao menos um cartão para inserir.", parent=self)
             return
@@ -290,9 +344,9 @@ class GeminiFlashcardsDialog(QDialog):
         notes = []
         for row in selected:
             note = mw.col.new_note(notetype)
-            note.fields[0] = self.cards.item(row, 0).text()
-            note.fields[1] = self.cards.item(row, 1).text()
-            note.tags = self.cards.item(row, 2).text().split()
+            note.fields[0] = self.cards.item(row, 1).text()
+            note.fields[1] = self.cards.item(row, 2).text()
+            note.tags = self.cards.item(row, 3).text().split()
             notes.append(note)
         self.insert_next(notes, deck_id, 0)
 
