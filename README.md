@@ -20,6 +20,25 @@
 
 AI Anki Card Creator adds a Gemini-powered workspace to Anki. It helps learners request cards in natural language, review the generated front and back fields, and insert selected cards into a chosen deck without manually copying content between tools.
 
+### Architecture
+
+```mermaid
+flowchart LR
+    User --> Dialog[Anki add-on dialog]
+    Dialog --> Client[Gemini API client]
+    Client --> Gemini[Google Gemini API]
+    Gemini --> Client
+    Client --> Dialog
+    Dialog --> Collection[Anki collection]
+```
+
+### Trade-offs & next steps
+
+- Generated cards need human review for accuracy before they are added to a collection.
+- The add-on depends on a network connection and a third-party API; availability and costs depend on the provider.
+- The API key is stored in local add-on configuration as plain text. A future improvement could explore secure credential storage.
+- Automated tests for response parsing and retry behavior would help protect future changes.
+
 The add-on uses the API key supplied by the local user. Keys are never committed to this repository.
 
 ## ✨ Features
