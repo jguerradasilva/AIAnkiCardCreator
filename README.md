@@ -128,7 +128,7 @@ Contributions are welcome. Please open an issue to discuss substantial changes, 
 
 ## 📄 License
 
-No license has been specified yet. All rights are reserved unless the repository owner adds a license file.
+This project is licensed under the MIT License. See [LICENSE](LICENSE).
 
 ## 👤 Author
 
